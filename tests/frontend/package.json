@@ -12,7 +12,7 @@
   "devDependencies": {
     "@babel/plugin-transform-export-namespace-from": "7.29.17",
     "@babel/plugin-transform-modules-commonjs": "7.29.17",
-    "@playwright/test": "1.64.1",
+    "@playwright/test": "1.66.1",
     "@types/node": "22.20.5",
     "babel-jest": "30.5.2",
     "jest": "^30.5.2",
