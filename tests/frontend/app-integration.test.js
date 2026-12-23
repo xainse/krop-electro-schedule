@@ -115,3 +115,52 @@ test.each([
   expect(text('apiErrorMsg')).toBe('Графік відключень відсутній');
   expect(text('grid')).toContain('⚡');
 });
+
+test('analytics records only actual manual queue changes, not initial view, refresh or duplicate selection', async () => {
+  const event = jest.fn();
+  const w = await start(async () => response(payload()), w => { w.gtag = event; });
+  const select = w.document.getElementById('queueSelect');
+  expect(select.value).toBe('1.1');
+  expect(event).not.toHaveBeenCalled();
+  await refresh();
+  expect(event).not.toHaveBeenCalled();
+  select.value = '4.1';
+  select.dispatchEvent(new w.Event('change'));
+  await tick();
+  expect(event).toHaveBeenCalledWith('event', 'queue_selected', { queue: '4.1', previous_queue: '1.1' });
+  expect(event).toHaveBeenCalledTimes(1);
+  await refresh();
+  select.dispatchEvent(new w.Event('change'));
+  select.value = 'invalid';
+  select.dispatchEvent(new w.Event('change'));
+  await tick();
+  expect(event).toHaveBeenCalledTimes(1);
+  select.value = '1.1';
+  select.dispatchEvent(new w.Event('change'));
+  await tick();
+  expect(event).toHaveBeenLastCalledWith('event', 'queue_selected', { queue: '1.1', previous_queue: '4.1' });
+  expect(event).toHaveBeenCalledTimes(2);
+});
+
+test('a restored queue is not counted as a manual selection', async () => {
+  const event = jest.fn();
+  const w = await start(async () => response(payload()), w => {
+    w.localStorage.setItem('queue', '4.1');
+    w.gtag = event;
+  });
+  expect(w.document.querySelector('#queueSelect').value).toBe('4.1');
+  expect(w.document.title).toBe('Графік 4.1 — 24 години');
+  expect(event).not.toHaveBeenCalled();
+});
+
+test('a failing analytics implementation does not prevent a queue change or fetching its schedule', async () => {
+  const fetch = jest.fn(async () => response(payload()));
+  const w = await start(fetch, w => { w.gtag = () => { throw new Error('analytics blocked'); }; });
+  const select = w.document.getElementById('queueSelect');
+  select.value = '4.1';
+  select.dispatchEvent(new w.Event('change'));
+  await tick();
+  expect(w.document.title).toBe('Графік 4.1 — 24 години');
+  expect(w.localStorage.getItem('queue')).toBe('4.1');
+  expect(fetch.mock.calls.some(([url]) => url.includes('queue=4.1'))).toBe(true);
+});
